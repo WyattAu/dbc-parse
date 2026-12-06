@@ -1,0 +1,14 @@
+# dbc-parse
+
+> DBC file parser: CAN message definitions, signal layout (bit-offset/length/endianness/scaling), value tables, extended multiplexing. Part of the WyattAu estate: https://wyattsnotes.wyattau.com
+
+## Crates
+
+- [dbc-parse](https://docs.rs/dbc-parse): v0.1.2, DBC file parser: CAN message definitions, signal layout (bit-offset/length/endianness/scaling), value tables, extended multiplexing
+
+## Docs
+
+- [dbc-parse site](https://dbc-parse.wyattau.com/)
+- [Source](https://github.com/WyattAu/dbc-parse)
+- [Wyatt's Notes hub](https://wyattsnotes.wyattau.com/)
+- [Estate tools](https://tools.wyattau.com/)
