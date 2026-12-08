@@ -4,7 +4,7 @@
 
 ## Crates
 
-- [dbc-parse](https://docs.rs/dbc-parse): v0.1.2, DBC file parser: CAN message definitions, signal layout (bit-offset/length/endianness/scaling), value tables, extended multiplexing
+- [dbc-parse](https://docs.rs/dbc-parse): v0.1.3, DBC file parser: CAN message definitions, signal layout (bit-offset/length/endianness/scaling), value tables, extended multiplexing
 
 ## Docs
 
