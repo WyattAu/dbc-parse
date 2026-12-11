@@ -71,7 +71,12 @@ fn signal_field_errors() {
     // valid receiver lists parse node names in order:
     let dbc =
         Dbc::parse("BU_: N1 N2\nBO_ 1 M: 8 N1\n SG_ A : 0|8@1+ (1,0) [0|0] \"\" N1, N2\n").unwrap();
-    assert_eq!(dbc.messages[0].signals[0].receivers, ["N1", "N2"]);
+    assert_eq!(
+        dbc.messages[0].signals[0]
+            .receivers(&dbc)
+            .collect::<Vec<_>>(),
+        ["N1", "N2"]
+    );
 }
 
 #[test]
@@ -87,26 +92,28 @@ fn attribute_forms() {
     let by_name = |name: &str| {
         dbc.attributes
             .iter()
-            .find(|attribute| attribute.name == name)
+            .find(|attribute| attribute.name(&dbc) == name)
             .unwrap()
     };
     assert_eq!(
-        by_name("NmStationAddress").object,
-        AttributeObject::Node("Station1".to_string())
+        by_name("NmStationAddress").object.node_name(&dbc),
+        Some("Station1")
     );
     assert_eq!(by_name("NmStationAddress").value, AttributeValue::Int(5));
+    assert_eq!(by_name("GenMsgCycleTime").object.message_id(), Some(9));
     assert_eq!(
-        by_name("GenMsgCycleTime").object,
-        AttributeObject::Message(9)
+        by_name("GenSigSendType").object.message_id(),
+        Some(9),
+        "signal-level objects carry the owning message id"
     );
     assert_eq!(
-        by_name("GenSigSendType").object,
-        AttributeObject::Signal {
-            message_id: 9,
-            signal: "Sig".to_string()
-        }
+        by_name("GenSigSendType").object.signal_name(&dbc),
+        Some("Sig")
     );
     assert_eq!(by_name("GenSigSendType").value, AttributeValue::Int(0));
+    // The non-matching accessors are None, not the wrong string:
+    assert_eq!(by_name("NmStationAddress").object.signal_name(&dbc), None);
+    assert_eq!(by_name("GenSigSendType").object.node_name(&dbc), None);
     // Database-level, float value:
     assert_eq!(by_name("RelDelay").object, AttributeObject::Database);
     assert_eq!(
@@ -124,7 +131,7 @@ fn val_table_and_val_errors() {
     let dbc = Dbc::parse("VAL_TABLE_ Speeds 0 \"Stop\" 42 \"Warp\" ;\n").unwrap();
     assert_eq!(dbc.value_tables.len(), 1);
     let table = &dbc.value_tables[0];
-    assert_eq!(table.name.as_deref(), Some("Speeds"));
+    assert_eq!(table.name(&dbc), Some("Speeds"));
     assert_eq!(table.message_id, None);
     assert_eq!(
         table.entries,
@@ -172,8 +179,11 @@ fn model_helpers_corners() {
     assert_eq!(ext.raw(), 1);
 
     // round_half_away: 0.5 fractions round away from zero; > 0.5 rounds up.
+    // Signals remain constructible by hand: intern into a local arena and
+    // hand it to a database when one is needed to resolve names.
+    let mut syms = dbc_parse::Interner::default();
     let signal = dbc_parse::Signal {
-        name: "S".to_string(),
+        name: syms.intern("S"),
         start_bit: 7,
         bit_length: 8,
         byte_order: ByteOrder::Motorola,

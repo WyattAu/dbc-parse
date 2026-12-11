@@ -40,8 +40,11 @@ fn build_signal(
     scale: f64,
     offset: f64,
 ) -> Signal {
+    // Hand-built signals intern into a local arena; the name is never
+    // resolved in these round-trip properties.
+    let mut syms = dbc_parse::Interner::default();
     Signal {
-        name: "P".to_string(),
+        name: syms.intern("P"),
         start_bit: start,
         bit_length: len,
         byte_order: order,

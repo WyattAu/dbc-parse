@@ -12,7 +12,7 @@ fn motohawk_structure() {
     assert_eq!(
         dbc.nodes
             .iter()
-            .map(|node| node.name.as_str())
+            .map(|node| node.name(&dbc))
             .collect::<Vec<_>>(),
         vec!["PCM1", "FOO"]
     );
@@ -20,9 +20,9 @@ fn motohawk_structure() {
 
     let message = &dbc.messages[0];
     assert_eq!(message.id, CanId::Standard(496));
-    assert_eq!(message.name, "ExampleMessage");
+    assert_eq!(message.name(&dbc), "ExampleMessage");
     assert_eq!(message.dlc, 8);
-    assert_eq!(message.sender, "PCM1");
+    assert_eq!(message.sender(&dbc), "PCM1");
     assert_eq!(message.signals.len(), 3);
 
     // File order — we preserve it exactly as written.
@@ -30,7 +30,7 @@ fn motohawk_structure() {
         message
             .signals
             .iter()
-            .map(|s| s.name.as_str())
+            .map(|s| s.name(&dbc))
             .collect::<Vec<_>>(),
         vec!["Temperature", "AverageRadius", "Enable"]
     );
@@ -44,14 +44,17 @@ fn motohawk_structure() {
     assert!((temperature.max - 270.47).abs() < 1e-9);
     assert_eq!(temperature.unit, "degK");
     assert_eq!(
-        temperature.receivers,
-        vec!["PCM1".to_string(), "FOO".to_string()]
+        temperature.receivers(&dbc).collect::<Vec<_>>(),
+        ["PCM1", "FOO"]
     );
     assert_eq!(temperature.multiplexing_info, MultiplexingInfo::None);
 
     let average_radius = &message.signals[1];
     assert_eq!(average_radius.scale, 0.1);
-    assert_eq!(average_radius.receivers, vec!["Vector__XXX".to_string()]);
+    assert_eq!(
+        average_radius.receivers(&dbc).collect::<Vec<_>>(),
+        ["Vector__XXX"]
+    );
 
     // The CM_ comment parsed (and, per scope, was skipped without error).
     // BA_DEF_/BA_DEF_DEF_ schemas skipped; motohawk carries no BA_ values.
@@ -60,7 +63,7 @@ fn motohawk_structure() {
     let table = dbc
         .value_tables
         .iter()
-        .find(|table| table.signal == "Enable")
+        .find(|table| table.signal(&dbc) == "Enable")
         .unwrap();
     assert_eq!(table.message_id, Some(496));
     assert_eq!(
@@ -77,14 +80,14 @@ fn multiplex_structure() {
 
     // `BO_ 2148676694` = extended flag bit + 0x123456.
     assert_eq!(message.id, CanId::Extended(0x0012_3456));
-    assert_eq!(message.name, "Message1");
-    assert_eq!(message.sender, "Vector__XXX");
+    assert_eq!(message.name(&dbc), "Message1");
+    assert_eq!(message.sender(&dbc), "Vector__XXX");
     assert_eq!(message.signals.len(), 12);
 
     let switch = message
         .signals
         .iter()
-        .find(|signal| signal.name == "Multiplexor")
+        .find(|signal| signal.name(&dbc) == "Multiplexor")
         .unwrap();
     assert_eq!(switch.multiplexing_info, MultiplexingInfo::Multiplexor);
     assert_eq!(switch.start_bit, 2);
@@ -94,13 +97,13 @@ fn multiplex_structure() {
     let bit_l = message
         .signals
         .iter()
-        .find(|signal| signal.name == "BIT_L")
+        .find(|signal| signal.name(&dbc) == "BIT_L")
         .unwrap();
     assert_eq!(bit_l.multiplexing_info, MultiplexingInfo::Value(8));
     let bit_k = message
         .signals
         .iter()
-        .find(|signal| signal.name == "BIT_K")
+        .find(|signal| signal.name(&dbc) == "BIT_K")
         .unwrap();
     assert_eq!(bit_k.multiplexing_info, MultiplexingInfo::Value(24));
 
@@ -109,27 +112,27 @@ fn multiplex_structure() {
     assert_eq!(dbc.extended_multiplexing.len(), 4);
     for mux in &dbc.extended_multiplexing {
         assert_eq!(mux.message_id, 0x0012_3456);
-        assert_eq!(mux.selector, "Multiplexor");
+        assert_eq!(mux.selector(&dbc), "Multiplexor");
         assert_eq!(mux.ranges, vec![(8, 8), (16, 16), (24, 24)]);
     }
     assert!(dbc
         .extended_multiplexing
         .iter()
-        .any(|mux| mux.signal == "BIT_L"));
+        .any(|mux| mux.signal(&dbc) == "BIT_L"));
 
     // Attributes: database-level strings and a message-level enum index.
     assert_eq!(dbc.attributes.len(), 3);
     let bus_type = dbc
         .attributes
         .iter()
-        .find(|attribute| attribute.name == "BusType")
+        .find(|attribute| attribute.name(&dbc) == "BusType")
         .unwrap();
     assert_eq!(bus_type.object, AttributeObject::Database);
     assert_eq!(bus_type.value, AttributeValue::Str("CAN".to_string()));
     let frame_format = dbc
         .attributes
         .iter()
-        .find(|attribute| attribute.name == "VFrameFormat")
+        .find(|attribute| attribute.name(&dbc) == "VFrameFormat")
         .unwrap();
     assert_eq!(frame_format.object, AttributeObject::Message(0x0012_3456));
     assert_eq!(frame_format.value, AttributeValue::Int(3));
@@ -149,7 +152,7 @@ fn multiplexed_unpack_selects_the_group() {
     let by_name = |name: &str| {
         values
             .iter()
-            .find(|(signal, _)| signal.name == name)
+            .find(|(signal, _)| signal.name(&dbc) == name)
             .map(|(_, value)| *value)
     };
     assert_eq!(by_name("Multiplexor"), Some(8.0));
@@ -168,7 +171,7 @@ fn multiplexed_unpack_selects_the_group() {
     let by_name = |name: &str| {
         values
             .iter()
-            .find(|(signal, _)| signal.name == name)
+            .find(|(signal, _)| signal.name(&dbc) == name)
             .map(|(_, value)| *value)
     };
     assert_eq!(by_name("Multiplexor"), Some(24.0));
@@ -184,7 +187,7 @@ fn multiplexed_unpack_selects_the_group() {
     let payload = [16 << 2, 0, 0, 0x01, 0, 0, 0, 0];
     let values = message.unpack(&payload);
     assert_eq!(values.len(), 1);
-    assert_eq!(values[0].0.name, "Multiplexor");
+    assert_eq!(values[0].0.name(&dbc), "Multiplexor");
     assert_eq!(values[0].1, 16.0);
 }
 
@@ -211,7 +214,7 @@ fn multiplex_token_variants() {
     let x = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "x")
+        .find(|signal| signal.name(&dbc) == "x")
         .unwrap();
     assert_eq!(x.multiplexing_info, MultiplexingInfo::Value(3));
 }
@@ -252,6 +255,10 @@ fn error_display_covers_every_variant() {
         (
             DbcError::BufferTooShort { need: 4, have: 2 },
             "buffer of 2 bytes is too short: need 4",
+        ),
+        (
+            DbcError::InputTooLarge { len: 5_000_000_000 },
+            "input of 5000000000 bytes exceeds the identifier arena limit (4294967295)",
         ),
     ];
     for (error, expected) in cases {

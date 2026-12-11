@@ -48,6 +48,9 @@ sample files (golden decode *and* encode vectors).
 - **Multiplexing**: `M`/`m<N>` filter in `Message::unpack`;
   `SG_MUL_VAL_` extended-multiplexing ranges are parsed into
   `Dbc::extended_multiplexing`.
+- **Interned identifiers**: name fields hold `Sym` handles into one
+  arena per database — parsing allocates no per-token `String`s;
+  resolve through `name(&dbc)`-style accessors or `Dbc::string`.
 
 ## Example
 
@@ -61,7 +64,7 @@ BO_ 496 ExampleMessage: 8 PCM1
 "#).unwrap();
 
 let values = dbc.messages[0].unpack(&[0x01, 0xA1, 0x02, 0x1A, 0xF8, 0x80, 0x00, 0x00]);
-assert_eq!(values[0].0.name, "Temperature");
+assert_eq!(values[0].0.name(&dbc), "Temperature");
 assert!((values[0].1 - 242.4).abs() < 1e-9); // cantools-verified golden
 ```
 

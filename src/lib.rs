@@ -34,14 +34,14 @@
 //! "#)?;
 //!
 //! let message = &dbc.messages[0];
-//! assert_eq!(message.name, "ExampleMessage");
+//! assert_eq!(message.name(&dbc), "ExampleMessage");
 //! let temperature = &message.signals[0];
 //! assert_eq!(temperature.byte_order, ByteOrder::Motorola);
 //! assert!(temperature.is_signed);
 //!
 //! // The canonical motohawk pattern: 0x01A1 in bytes 0-1 decodes to 242.4 K.
 //! let values = message.unpack(&[0x01, 0xA1, 0x02, 0x1A, 0xF8, 0x80, 0x00, 0x00]);
-//! let (name, value) = (&values[0].0.name, values[0].1);
+//! let (name, value) = (values[0].0.name(&dbc), values[0].1);
 //! assert_eq!(name, "Temperature");
 //! assert!((value - 242.4).abs() < 1e-9, "{value}");
 //! assert!(matches!(
@@ -50,6 +50,10 @@
 //! ));
 //! # Ok::<(), dbc_parse::DbcError>(())
 //! ```
+//!
+//! Identifier fields hold [`dbc_parse::Sym`] handles into the database's
+//! arena: parsing performs no per-token allocation, and names resolve
+//! through `name(&dbc)` accessors or [`dbc_parse::Dbc::string`].
 //!
 //! # Scope
 //!
@@ -73,6 +77,7 @@ pub mod bits;
 mod error;
 mod model;
 mod parser;
+mod string;
 
 pub use error::DbcError;
 pub use model::{
@@ -80,3 +85,4 @@ pub use model::{
     MultiplexingInfo, Node, Signal, ValueTable, EXTENDED_ID_MAX, STANDARD_ID_MAX,
 };
 pub use parser::parse;
+pub use string::{Interner, Sym};

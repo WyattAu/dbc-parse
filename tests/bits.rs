@@ -27,7 +27,7 @@ fn motohawk_temperature_sawtooth_decode() {
     let temperature = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "Temperature")
+        .find(|signal| signal.name(&dbc) == "Temperature")
         .unwrap();
     assert_eq!(temperature.start_bit, 0);
     assert_eq!(temperature.bit_length, 12);
@@ -44,10 +44,10 @@ fn motohawk_enable_and_average_radius_decode() {
     let message = &dbc.messages[0];
     let values = message.unpack(&GOLDEN_PAYLOAD);
     assert_eq!(values.len(), 3);
-    assert_eq!(values[0].0.name, "Temperature");
-    assert_eq!(values[1].0.name, "AverageRadius");
+    assert_eq!(values[0].0.name(&dbc), "Temperature");
+    assert_eq!(values[1].0.name(&dbc), "AverageRadius");
     assert_eq!(values[1].1, 0.0);
-    assert_eq!(values[2].0.name, "Enable");
+    assert_eq!(values[2].0.name(&dbc), "Enable");
     assert_eq!(values[2].1, 0.0);
 }
 
@@ -60,7 +60,7 @@ fn motohawk_temperature_sawtooth_encode() {
     let temperature = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "Temperature")
+        .find(|signal| signal.name(&dbc) == "Temperature")
         .unwrap();
     let mut payload = [0_u8; 8];
     temperature.encode_raw(&mut payload, 266.68).unwrap();
@@ -78,7 +78,7 @@ fn motohawk_temperature_sawtooth_encode() {
     // → `e4 ff e0 …`.
     let mut payload = [0_u8; 8];
     for signal in &dbc.messages[0].signals {
-        let value = match signal.name.as_str() {
+        let value = match signal.name(&dbc) {
             "Temperature" => 270.47,
             "AverageRadius" => 5.0,
             _ => 1.0,
@@ -148,7 +148,7 @@ fn encode_rejects_out_of_range() {
     let temperature = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "Temperature")
+        .find(|signal| signal.name(&dbc) == "Temperature")
         .unwrap();
     let mut payload = [0_u8; 8];
     // Declared range [229.52|270.47]:
@@ -183,7 +183,7 @@ fn empty_range_is_no_constraint() {
     let enable = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "Enable")
+        .find(|signal| signal.name(&dbc) == "Enable")
         .unwrap();
     let mut payload = [0_u8; 8];
     enable.encode_raw(&mut payload, 1.0).unwrap();
@@ -198,7 +198,7 @@ fn decode_is_total_on_short_payloads() {
     let temperature = dbc.messages[0]
         .signals
         .iter()
-        .find(|signal| signal.name == "Temperature")
+        .find(|signal| signal.name(&dbc) == "Temperature")
         .unwrap();
     // Byte 2 missing → its sawtooth tail bits read as zero:
     // raw = 0b1_10100001_000 = 3336 → −760 (signed) → 242.4 K.

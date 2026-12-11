@@ -14,6 +14,7 @@ use crate::model::{
     Attribute, AttributeObject, AttributeValue, ByteOrder, CanId, Dbc, ExtendedMux, Message,
     MultiplexingInfo, Node, Signal, ValueTable,
 };
+use crate::string::{Interner, Sym};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -23,8 +24,17 @@ use alloc::vec::Vec;
 /// # Errors
 ///
 /// [`DbcError::Syntax`] for malformed known constructs (with 1-based line
-/// numbers), [`DbcError::InvalidId`] for unrepresentable message ids.
+/// numbers), [`DbcError::InvalidId`] for unrepresentable message ids,
+/// [`DbcError::InputTooLarge`] for sources beyond the arena's `u32` span
+/// addressing.
 pub fn parse(input: &str) -> Result<Dbc, DbcError> {
+    // Identifier spans are `u32`-addressed into the arena; a source this
+    // large cannot be spanned (no realistic DBC approaches it, and
+    // 32-bit embedded targets cannot address it at all). `u32::MAX`
+    // widens losslessly to `usize` on every supported target.
+    if input.len() > u32::MAX as usize {
+        return Err(DbcError::InputTooLarge { len: input.len() });
+    }
     Parser::new(input).run()
 }
 
@@ -40,11 +50,17 @@ enum Token<'a> {
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
+    /// Identifier arena: interned once, addressed by [`Sym`].
+    interner: Interner,
 }
 
 impl<'a> Parser<'a> {
     fn new(src: &'a str) -> Self {
-        Self { src, pos: 0 }
+        Self {
+            src,
+            pos: 0,
+            interner: Interner::default(),
+        }
     }
 
     /// 1-based line of the current position (computed lazily, errors only).
@@ -238,9 +254,8 @@ impl<'a> Parser<'a> {
                     self.bump(&Token::Word(keyword));
                     self.expect_punct(':')?;
                     while let Some(Token::Word(name)) = self.next_on_line() {
-                        dbc.nodes.push(Node {
-                            name: name.to_string(),
-                        });
+                        let name = self.interner.intern(name);
+                        dbc.nodes.push(Node { name });
                     }
                 }
                 "BO_" => {
@@ -289,6 +304,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        dbc.interner = self.interner;
         Ok(dbc)
     }
 
@@ -297,7 +313,8 @@ impl<'a> Parser<'a> {
         let id_word = self.expect_word("message id")?;
         let raw_id = self.parse_num::<u32>(id_word, "message id")?;
         let id = CanId::from_dbc_raw(raw_id)?;
-        let name = self.expect_word("message name")?.to_string();
+        let name_word = self.expect_word("message name")?;
+        let name = self.interner.intern(name_word);
         self.expect_punct(':')?;
         let dlc_word = self.expect_word("message dlc")?;
         let dlc = self.parse_num::<u8>(dlc_word, "message dlc")?;
@@ -305,9 +322,9 @@ impl<'a> Parser<'a> {
             return Err(self.syntax(&format!("message dlc {dlc} exceeds 64")));
         }
         let sender = match self.next_on_line() {
-            Some(Token::Word(sender)) => sender.to_string(),
+            Some(Token::Word(sender)) => self.interner.intern(sender),
             Some(other) => return Err(self.syntax(&format!("expected sender, found {other:?}"))),
-            None => "Vector__XXX".to_string(),
+            None => self.interner.intern("Vector__XXX"),
         };
         Ok(Message {
             id,
@@ -321,7 +338,8 @@ impl<'a> Parser<'a> {
     /// `SG_ <name> [M | m<N>] : <start>|<len>@<order><sign> (<scale>,<offset>)
     ///  [<min>|<max>] "<unit>" <recv1>,<recv2>`
     fn parse_signal(&mut self) -> Result<Signal, DbcError> {
-        let name = self.expect_word("signal name")?.to_string();
+        let word = self.expect_word("signal name")?;
+        let name = self.interner.intern(word);
         self.skip_spaces();
         let multiplexing_info = match self.peek() {
             Some(Token::Word(word)) if word == "M" => {
@@ -407,13 +425,13 @@ impl<'a> Parser<'a> {
     }
 
     /// Receiver list to end of line: `Node1,Node2` or `Vector__XXX`.
-    fn parse_receivers(&mut self) -> Result<Vec<String>, DbcError> {
+    fn parse_receivers(&mut self) -> Result<Vec<Sym>, DbcError> {
         let mut receivers = Vec::new();
         let mut expect_name = true;
         loop {
             match self.next_on_line() {
                 Some(Token::Word(name)) if expect_name => {
-                    receivers.push(name.to_string());
+                    receivers.push(self.interner.intern(name));
                     expect_name = false;
                 }
                 Some(Token::Punct(',')) if !expect_name => expect_name = true,
@@ -431,12 +449,15 @@ impl<'a> Parser<'a> {
 
     /// `BA_ "name" [BU_ node | BO_ id | SG_ id sig] <value> ;`
     fn parse_attribute(&mut self) -> Result<Attribute, DbcError> {
-        let name = self.expect_quoted("attribute name")?;
+        let quoted = self.expect_quoted("attribute name")?;
+        let name = self.interner.intern(&quoted);
+        drop(quoted);
         self.skip_spaces();
         let object = match self.peek() {
             Some(Token::Word(word)) if word == "BU_" => {
                 self.bump(&Token::Word(word));
-                AttributeObject::Node(self.expect_word("node name")?.to_string())
+                let node = self.expect_word("node name")?;
+                AttributeObject::Node(self.interner.intern(node))
             }
             Some(Token::Word(word)) if word == "BO_" => {
                 self.bump(&Token::Word(word));
@@ -448,10 +469,10 @@ impl<'a> Parser<'a> {
                 self.bump(&Token::Word(word));
                 let id_word = self.expect_word("message id")?;
                 let id = self.parse_num::<u32>(id_word, "message id")?;
-                let signal = self.expect_word("signal name")?.to_string();
+                let signal = self.expect_word("signal name")?;
                 AttributeObject::Signal {
                     message_id: id & 0x1FFF_FFFF,
-                    signal,
+                    signal: self.interner.intern(signal),
                 }
             }
             _ => AttributeObject::Database,
@@ -481,7 +502,8 @@ impl<'a> Parser<'a> {
     fn parse_value_table(&mut self) -> Result<ValueTable, DbcError> {
         let id_word = self.expect_word("message id")?;
         let id = self.parse_num::<u32>(id_word, "message id")?;
-        let signal = self.expect_word("signal name")?.to_string();
+        let signal = self.expect_word("signal name")?;
+        let signal = self.interner.intern(signal);
         let entries = self.parse_table_entries()?;
         Ok(ValueTable {
             name: None,
@@ -494,12 +516,13 @@ impl<'a> Parser<'a> {
 
     /// `VAL_TABLE_ <name> (<num> "label")* ;`
     fn parse_val_table(&mut self) -> Result<ValueTable, DbcError> {
-        let name = self.expect_word("table name")?.to_string();
+        let word = self.expect_word("table name")?;
+        let name = self.interner.intern(word);
         let entries = self.parse_table_entries()?;
         Ok(ValueTable {
             name: Some(name),
             message_id: None,
-            signal: String::new(),
+            signal: Sym::default(),
             entries,
         })
     }
@@ -533,8 +556,10 @@ impl<'a> Parser<'a> {
     fn parse_sg_mul_val(&mut self) -> Result<ExtendedMux, DbcError> {
         let id_word = self.expect_word("message id")?;
         let message_id = self.parse_num::<u32>(id_word, "message id")?;
-        let signal = self.expect_word("signal name")?.to_string();
-        let selector = self.expect_word("selector signal")?.to_string();
+        let signal = self.expect_word("signal name")?;
+        let signal = self.interner.intern(signal);
+        let selector = self.expect_word("selector signal")?;
+        let selector = self.interner.intern(selector);
         let mut ranges = Vec::new();
         loop {
             self.skip_trivia();

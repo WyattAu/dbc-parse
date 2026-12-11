@@ -55,6 +55,13 @@ pub enum DbcError {
         /// Number of bytes actually available.
         have: usize,
     },
+    /// The source exceeds the identifier arena's `u32` span addressing
+    /// (over `u32::MAX` bytes of text — no realistic DBC file; 32-bit
+    /// embedded targets cannot address such an input at all).
+    InputTooLarge {
+        /// Input length in bytes.
+        len: usize,
+    },
 }
 
 impl fmt::Display for DbcError {
@@ -80,6 +87,13 @@ impl fmt::Display for DbcError {
             }
             Self::BufferTooShort { need, have } => {
                 write!(f, "buffer of {have} bytes is too short: need {need}")
+            }
+            Self::InputTooLarge { len } => {
+                write!(
+                    f,
+                    "input of {len} bytes exceeds the identifier arena limit ({})",
+                    u32::MAX
+                )
             }
         }
     }

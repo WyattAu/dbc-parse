@@ -3,6 +3,7 @@
 
 use crate::bits;
 use crate::error::DbcError;
+use crate::string::{Interner, Sym};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -153,8 +154,17 @@ impl CanId {
 /// A node declared in the `BU_` section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
-    /// Node name, e.g. `PCM1`.
-    pub name: String,
+    /// Node name, e.g. `PCM1` — a [`Sym`] resolved through the owning
+    /// database's arena ([`Node::name`], [`Dbc::string`]).
+    pub name: Sym,
+}
+
+impl Node {
+    /// The node name, resolved through `dbc`'s identifier arena.
+    #[must_use]
+    pub fn name<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.name)
+    }
 }
 
 /// Byte order of a signal's bit layout.
@@ -184,8 +194,9 @@ pub enum MultiplexingInfo {
 /// One signal of a [`Message`] — its layout, scaling, and metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Signal {
-    /// Signal name, e.g. `Temperature`.
-    pub name: String,
+    /// Signal name, e.g. `Temperature` — a [`Sym`] resolved through the
+    /// owning database's arena ([`Signal::name`], [`Dbc::string`]).
+    pub name: Sym,
     /// Start bit, in DBC bit numbering: the MSB for [`ByteOrder::Motorola`],
     /// the LSB for [`ByteOrder::Intel`] (see [`crate::bits`]). Up to 511 —
     /// CAN FD layouts reach into byte 64.
@@ -206,13 +217,26 @@ pub struct Signal {
     pub max: f64,
     /// Unit string, e.g. `"degK"` (empty when the file carries `"-"` or `""`).
     pub unit: String,
-    /// Receiving node names, in file order (`Vector__XXX` preserved as-is).
-    pub receivers: Vec<String>,
+    /// Receiving node names, in file order (`Vector__XXX` preserved
+    /// as-is) — [`Sym`] handles resolved via [`Signal::receivers`].
+    pub receivers: Vec<Sym>,
     /// Multiplexing role within the message.
     pub multiplexing_info: MultiplexingInfo,
 }
 
 impl Signal {
+    /// The signal name, resolved through `dbc`'s identifier arena.
+    #[must_use]
+    pub fn name<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.name)
+    }
+
+    /// The receiving node names, in file order, resolved through `dbc`'s
+    /// identifier arena.
+    pub fn receivers<'a>(&'a self, dbc: &'a Dbc) -> impl Iterator<Item = &'a str> + 'a {
+        self.receivers.iter().map(move |sym| dbc.string(*sym))
+    }
+
     /// Decodes the signal's physical value from a CAN frame payload: the
     /// raw bits are extracted per the layout, sign-extended when signed,
     /// then scaled (`raw * scale + offset`).
@@ -298,17 +322,30 @@ impl Signal {
 pub struct Message {
     /// The message identifier.
     pub id: CanId,
-    /// Message name, e.g. `ExampleMessage`.
-    pub name: String,
+    /// Message name, e.g. `ExampleMessage` — a [`Sym`] resolved through
+    /// the owning database's arena ([`Message::name`], [`Dbc::string`]).
+    pub name: Sym,
     /// Declared payload length in bytes (the `dlc` column).
     pub dlc: u8,
     /// Transmitting node name (`Vector__XXX` when unspecified).
-    pub sender: String,
+    pub sender: Sym,
     /// The message's signals, in file order.
     pub signals: Vec<Signal>,
 }
 
 impl Message {
+    /// The message name, resolved through `dbc`'s identifier arena.
+    #[must_use]
+    pub fn name<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.name)
+    }
+
+    /// The transmitting node name, resolved through `dbc`'s arena.
+    #[must_use]
+    pub fn sender<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.sender)
+    }
+
     /// Decodes every applicable signal of the frame: `(signal, physical
     /// value)` pairs, in file order.
     ///
@@ -344,14 +381,30 @@ impl Message {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValueTable {
     /// Table name for `VAL_TABLE_` declarations; `None` for message-scoped
-    /// `VAL_` entries.
-    pub name: Option<String>,
+    /// `VAL_` entries — resolved via [`ValueTable::name`].
+    pub name: Option<Sym>,
     /// Message id for `VAL_` declarations; `None` for `VAL_TABLE_`.
     pub message_id: Option<u32>,
-    /// Signal name the table annotates (unused for `VAL_TABLE_`).
-    pub signal: String,
+    /// Signal name the table annotates (unused for `VAL_TABLE_`) —
+    /// resolved via [`ValueTable::signal`].
+    pub signal: Sym,
     /// `(raw value, label)` pairs, in file order.
     pub entries: Vec<(i64, String)>,
+}
+
+impl ValueTable {
+    /// The table name (`VAL_TABLE_` only), resolved through `dbc`'s
+    /// identifier arena.
+    #[must_use]
+    pub fn name<'a>(&self, dbc: &'a Dbc) -> Option<&'a str> {
+        self.name.map(|sym| dbc.string(sym))
+    }
+
+    /// The annotated signal name, resolved through `dbc`'s arena.
+    #[must_use]
+    pub fn signal<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.signal)
+    }
 }
 
 /// The object an attribute value attaches to (`BA_`).
@@ -360,16 +413,47 @@ pub enum AttributeObject {
     /// Database-level attribute (`BA_ "name" value;`).
     Database,
     /// Node-level (`BA_ "name" BU_ node value;`).
-    Node(String),
+    Node(Sym),
     /// Message-level (`BA_ "name" BO_ id value;`).
     Message(u32),
     /// Signal-level (`BA_ "name" SG_ id signal value;`).
     Signal {
         /// Owning message id.
         message_id: u32,
-        /// Signal name.
-        signal: String,
+        /// Signal name — resolved via [`AttributeObject::signal_name`].
+        signal: Sym,
     },
+}
+
+impl AttributeObject {
+    /// The node name for node-level attributes, resolved through `dbc`'s
+    /// identifier arena.
+    #[must_use]
+    pub fn node_name<'a>(&self, dbc: &'a Dbc) -> Option<&'a str> {
+        match self {
+            Self::Node(sym) => Some(dbc.string(*sym)),
+            _ => None,
+        }
+    }
+
+    /// The signal name for signal-level attributes, resolved through
+    /// `dbc`'s arena.
+    #[must_use]
+    pub fn signal_name<'a>(&self, dbc: &'a Dbc) -> Option<&'a str> {
+        match self {
+            Self::Signal { signal, .. } => Some(dbc.string(*signal)),
+            _ => None,
+        }
+    }
+
+    /// The message id for message- and signal-level attributes.
+    #[must_use]
+    pub const fn message_id(&self) -> Option<u32> {
+        match self {
+            Self::Message(id) | Self::Signal { message_id: id, .. } => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 /// An attribute value as carried by `BA_` lines.
@@ -386,12 +470,22 @@ pub enum AttributeValue {
 /// One `BA_` attribute assignment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attribute {
-    /// Attribute name, e.g. `GenMsgCycleTime`.
-    pub name: String,
+    /// Attribute name, e.g. `GenMsgCycleTime` — a [`Sym`] resolved
+    /// through the owning database's arena ([`Attribute::name`],
+    /// [`Dbc::string`]).
+    pub name: Sym,
     /// The object the value attaches to.
     pub object: AttributeObject,
     /// The assigned value.
     pub value: AttributeValue,
+}
+
+impl Attribute {
+    /// The attribute name, resolved through `dbc`'s identifier arena.
+    #[must_use]
+    pub fn name<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.name)
+    }
 }
 
 /// An extended-multiplexing range set (`SG_MUL_VAL_`): a signal is present
@@ -401,12 +495,27 @@ pub struct Attribute {
 pub struct ExtendedMux {
     /// Owning message id.
     pub message_id: u32,
-    /// The gated signal.
-    pub signal: String,
-    /// The selector signal (`Multiplexor` in the sample files).
-    pub selector: String,
+    /// The gated signal — resolved via [`ExtendedMux::signal`].
+    pub signal: Sym,
+    /// The selector signal (`Multiplexor` in the sample files) — resolved
+    /// via [`ExtendedMux::selector`].
+    pub selector: Sym,
     /// Inclusive `(from, to)` value ranges, in file order.
     pub ranges: Vec<(i32, i32)>,
+}
+
+impl ExtendedMux {
+    /// The gated signal name, resolved through `dbc`'s identifier arena.
+    #[must_use]
+    pub fn signal<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.signal)
+    }
+
+    /// The selector signal name, resolved through `dbc`'s arena.
+    #[must_use]
+    pub fn selector<'a>(&self, dbc: &'a Dbc) -> &'a str {
+        dbc.string(self.selector)
+    }
 }
 
 /// A parsed DBC database.
@@ -414,6 +523,9 @@ pub struct ExtendedMux {
 pub struct Dbc {
     /// `VERSION "..."` string, when present.
     pub version: Option<String>,
+    /// The identifier arena every [`Sym`] in the model resolves against
+    /// ([`Dbc::string`], [`Interner::resolve`]).
+    pub interner: Interner,
     /// Nodes from the `BU_` section.
     pub nodes: Vec<Node>,
     /// Messages (`BO_`) with their signals (`SG_`).
@@ -434,9 +546,18 @@ impl Dbc {
     ///
     /// [`DbcError::Syntax`] for malformed known constructs (with 1-based
     /// line numbers), [`DbcError::InvalidId`] for unrepresentable message
-    /// ids. Unknown vendor keywords are skipped, never rejected.
+    /// ids, [`DbcError::InputTooLarge`] for sources beyond the arena's
+    /// `u32` span addressing. Unknown vendor keywords are skipped, never
+    /// rejected.
     #[allow(clippy::should_implement_trait)] // the format's verb, and the API
     pub fn parse(input: &str) -> Result<Self, DbcError> {
         crate::parser::parse(input)
+    }
+
+    /// The identifier string for `sym`, from this database's arena.
+    /// Resolution is total: foreign or sentinel handles read as `""`.
+    #[must_use]
+    pub fn string(&self, sym: Sym) -> &str {
+        self.interner.resolve(sym)
     }
 }
