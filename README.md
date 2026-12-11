@@ -22,8 +22,8 @@ DBC file parser: CAN message definitions, signal layout
 DBC files number bits per byte, LSB-first; the byte orders differ in what
 `start_bit` names and the direction of travel:
 
-* **Intel (`@1`)**: `start_bit` is the **LSB**; bits ascend linearly.
-* **Motorola (`@0`)**: `start_bit` is the **MSB**; extraction descends
+- **Intel (`@1`)**: `start_bit` is the **LSB**; bits ascend linearly.
+- **Motorola (`@0`)**: `start_bit` is the **MSB**; extraction descends
   within each byte and jumps from bit 0 of one byte to bit 7 of the next
   (`+15` in DBC numbering: the sawtooth). A `39|16@0+` signal is a
   big-endian `u16` across bytes 4–5; motohawk's `0|12@0-` Temperature
