@@ -1,4 +1,5 @@
 # dbc-parse
+
 [![Estate integration](https://github.com/WyattAu/estate-integration/actions/workflows/ci.yml/badge.svg)](https://github.com/WyattAu/estate-integration/actions/workflows/ci.yml)
 
 DBC file parser: CAN message definitions, signal layout
@@ -49,7 +50,7 @@ sample files (golden decode *and* encode vectors).
   `SG_MUL_VAL_` extended-multiplexing ranges are parsed into
   `Dbc::extended_multiplexing`.
 - **Interned identifiers**: name fields hold `Sym` handles into one
-  arena per database — parsing allocates no per-token `String`s;
+  arena per database: parsing allocates no per-token `String`s;
   resolve through `name(&dbc)`-style accessors or `Dbc::string`.
 
 ## Example

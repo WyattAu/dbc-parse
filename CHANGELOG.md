@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning:
 
 Breaking release: interned identifiers (audit 2026-12-09 wave 2). The
 AST's identifier fields hold `Sym` handles into one arena per database
-instead of owned `String`s — parsing no longer allocates a `String` per
+instead of owned `String`s: parsing no longer allocates a `String` per
 identifier token.
 
 ### Changed
@@ -23,7 +23,7 @@ identifier token.
   `ValueTable::entries` labels, `AttributeValue::Str`) stay owned
   `String`s.
 - **Breaking error**: `DbcError::InputTooLarge { len }` rejects sources
-  over `u32::MAX` bytes — arena spans are `u32`-addressed; no realistic
+  over `u32::MAX` bytes: arena spans are `u32`-addressed; no realistic
   DBC approaches the bound.
 - Databases stay constructible by hand: `Interner` (with
   `intern`/`resolve`) and `Sym` are public, and `Dbc` carries a public
