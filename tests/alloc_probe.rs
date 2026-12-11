@@ -4,6 +4,7 @@
 //! Runs identically against the pre-interner and post-interner trees; the
 //! printed ALLOCS line is the measured claim, not an assertion.
 #![allow(unsafe_code)] // probe-only counting allocator; the library stays unsafe-free
+#![allow(clippy::expect_used)] // test assertions (house convention: tests/parse.rs:4)
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
