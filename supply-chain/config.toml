@@ -108,6 +108,10 @@ criteria = "safe-to-run"
 version = "0.1.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.dbc-parse]]
+version = "0.2.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.either]]
 version = "1.18.0"
 criteria = "safe-to-run"
@@ -174,6 +178,10 @@ criteria = "safe-to-run"
 
 [[exemptions.pin-project-lite]]
 version = "0.2.17"
+criteria = "safe-to-run"
+
+[[exemptions.pin-project-lite]]
+version = "0.2.19"
 criteria = "safe-to-run"
 
 [[exemptions.plotters]]
@@ -260,12 +268,24 @@ criteria = "safe-to-run"
 version = "1.0.229"
 criteria = "safe-to-run"
 
+[[exemptions.serde]]
+version = "1.0.230"
+criteria = "safe-to-run"
+
 [[exemptions.serde_core]]
 version = "1.0.229"
 criteria = "safe-to-run"
 
+[[exemptions.serde_core]]
+version = "1.0.230"
+criteria = "safe-to-run"
+
 [[exemptions.serde_derive]]
 version = "1.0.229"
+criteria = "safe-to-run"
+
+[[exemptions.serde_derive]]
+version = "1.0.230"
 criteria = "safe-to-run"
 
 [[exemptions.serde_json]]
@@ -274,6 +294,10 @@ criteria = "safe-to-run"
 
 [[exemptions.serde_json]]
 version = "1.0.154"
+criteria = "safe-to-run"
+
+[[exemptions.serde_json]]
+version = "1.0.157"
 criteria = "safe-to-run"
 
 [[exemptions.slab]]
