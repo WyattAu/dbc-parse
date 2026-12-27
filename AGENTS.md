@@ -27,3 +27,15 @@ in the estate-keys skill. Dogfood before writing: `gh search code --owner WyattA
 
 - (lessons that cost real debugging time)
 <!-- end hand-authored -->
+
+## Where the truth lives
+
+| Concern | File |
+|---|---|
+| Contract, hard rules, known traps | `AGENTS.md` |
+| DBC parser implementation | `src/parser.rs` |
+| Message/signal model | `src/model.rs` |
+| DBC string encoding rules | `src/string.rs` |
+| Parse acceptance tests | `tests/parse.rs` |
+| Property-based tests | `tests/properties.rs` |
+| Security posture | `SECURITY.md` |
